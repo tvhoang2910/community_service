@@ -15,10 +15,15 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(name = "comments", indexes = {
+        @Index(name = "idx_comments_user_id", columnList = "user_id"),
         @Index(name = "idx_comments_target_type_target_id", columnList = "target_type, target_id"),
         @Index(name = "idx_comments_parent_id", columnList = "parent_id")
 })
 public class Comment extends BaseEntity {
+
+    @NotNull
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
 
     @NotNull
     @Enumerated(EnumType.STRING)

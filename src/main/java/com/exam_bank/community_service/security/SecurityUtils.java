@@ -11,6 +11,8 @@ import java.util.Optional;
 @Component
 public class SecurityUtils {
 
+    private static final String USER_ID_CLAIM = "userId";
+
     public Optional<String> getCurrentUserEmail() {
         return currentJwt().map(Jwt::getSubject).filter(subject -> !subject.isBlank());
     }
@@ -22,13 +24,37 @@ public class SecurityUtils {
                 .flatMap(this::parseRole);
     }
 
+    public Optional<Long> getCurrentUserId() {
+        return currentJwt().flatMap(this::extractUserId);
+    }
+
     public Optional<CurrentUser> getCurrentUser() {
+        Optional<Long> userId = getCurrentUserId();
         Optional<String> email = getCurrentUserEmail();
         Optional<Role> role = getCurrentUserRole();
-        if (email.isEmpty() || role.isEmpty()) {
+        if (userId.isEmpty() || email.isEmpty() || role.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of(new CurrentUser(email.get(), role.get()));
+        return Optional.of(new CurrentUser(userId.get(), email.get(), role.get()));
+    }
+
+    private Optional<Long> extractUserId(Jwt jwt) {
+        Object raw = jwt.getClaims().get(USER_ID_CLAIM);
+        if (raw instanceof Number number) {
+            long value = number.longValue();
+            return value > 0 ? Optional.of(value) : Optional.empty();
+        }
+
+        if (raw instanceof String text && !text.isBlank()) {
+            try {
+                long parsed = Long.parseLong(text.trim());
+                return parsed > 0 ? Optional.of(parsed) : Optional.empty();
+            } catch (NumberFormatException ignored) {
+                return Optional.empty();
+            }
+        }
+
+        return Optional.empty();
     }
 
     private Optional<Role> parseRole(String role) {

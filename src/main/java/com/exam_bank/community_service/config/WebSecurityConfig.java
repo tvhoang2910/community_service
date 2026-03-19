@@ -88,7 +88,20 @@ public class WebSecurityConfig {
         OAuth2TokenValidator<Jwt> withIssuer = JwtValidators.createDefaultWithIssuer(authJwtProperties.getIssuer());
         OAuth2TokenValidator<Jwt> hasRoleClaim = new JwtClaimValidator<>("role",
                 role -> role instanceof String value && hasText(value));
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(withIssuer, hasRoleClaim));
+        OAuth2TokenValidator<Jwt> hasUserIdClaim = new JwtClaimValidator<>("userId", claim -> {
+            if (claim instanceof Number number) {
+                return number.longValue() > 0;
+            }
+            if (claim instanceof String value) {
+                try {
+                    return Long.parseLong(value.trim()) > 0;
+                } catch (NumberFormatException ex) {
+                    return false;
+                }
+            }
+            return false;
+        });
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(withIssuer, hasRoleClaim, hasUserIdClaim));
         return decoder;
     }
 
