@@ -1,4 +1,4 @@
-package com.exam_bank.community_service.entity;
+package com.exam_bank.community_service.security;
 
 public enum Role {
     USER,

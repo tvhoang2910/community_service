@@ -1,11 +1,11 @@
 package com.exam_bank.community_service.security;
 
-import com.exam_bank.community_service.entity.Role;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 
+import java.util.Locale;
 import java.util.Optional;
 
 @Component
@@ -59,7 +59,7 @@ public class SecurityUtils {
 
     private Optional<Role> parseRole(String role) {
         try {
-            return Optional.of(Role.valueOf(role));
+            return Optional.of(Role.valueOf(role.trim().toUpperCase(Locale.ROOT)));
         } catch (IllegalArgumentException ex) {
             return Optional.empty();
         }
