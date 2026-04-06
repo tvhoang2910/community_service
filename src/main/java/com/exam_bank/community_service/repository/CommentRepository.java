@@ -9,5 +9,5 @@ import com.exam_bank.community_service.entity.CommentTargetType;
 
 public interface CommentRepository extends JpaRepository<Comment, Long> {
 
-    List<Comment> findByTargetTypeAndTargetId(CommentTargetType targetType, Long targetId);
+    List<Comment> findByTargetTypeAndTargetId(CommentTargetType type, Long id);
 }

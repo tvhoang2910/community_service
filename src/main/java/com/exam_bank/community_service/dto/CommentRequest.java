@@ -7,7 +7,7 @@ import lombok.Setter;
 @Setter
 public class CommentRequest {
     private Long userId;
-    private Long targetId;  // exam id
-    private Long parentId;  // null nếu comment gốc
+    private Long targetId;
+    private Long parentId;
     private String content;
 }
