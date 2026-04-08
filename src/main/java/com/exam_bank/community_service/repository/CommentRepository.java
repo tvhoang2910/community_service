@@ -11,4 +11,6 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
 
     List<Comment> findByTargetTypeAndTargetId(CommentTargetType type, Long id);
 
+    int countByParentId(Long parentId);
+
 }

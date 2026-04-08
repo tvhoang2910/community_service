@@ -3,6 +3,7 @@ package com.exam_bank.community_service.controller;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -10,20 +11,41 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.exam_bank.community_service.dto.CommentPinRequest;
 import com.exam_bank.community_service.dto.CommentRequest;
 import com.exam_bank.community_service.dto.CommentResponse;
+import com.exam_bank.community_service.dto.CommentVoteRequest;
+import com.exam_bank.community_service.entity.Comment;
 import com.exam_bank.community_service.service.CommentService;
+
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/comments")
+@Validated
 public class CommentController {
 
     @Autowired
     private CommentService service;
 
     @PostMapping
-    public Object create(@RequestBody CommentRequest req) {
-        return service.create(req);
+    public CommentResponse create(@Valid @RequestBody CommentRequest req) {
+        Comment created = service.create(req);
+        return new CommentResponse(created);
+    }
+
+    @PostMapping("/{id}/vote")
+    public CommentResponse vote(
+            @PathVariable Long id,
+            @Valid @RequestBody CommentVoteRequest req) {
+        return service.vote(id, req);
+    }
+
+    @PostMapping("/{id}/pin")
+    public CommentResponse pin(
+            @PathVariable Long id,
+            @Valid @RequestBody CommentPinRequest req) {
+        return service.pin(id, req);
     }
 
     @GetMapping("/exam/{id}")

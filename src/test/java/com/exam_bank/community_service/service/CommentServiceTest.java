@@ -1,0 +1,530 @@
+package com.exam_bank.community_service.service;
+
+import com.exam_bank.community_service.dto.CommentPinRequest;
+import com.exam_bank.community_service.dto.CommentRequest;
+import com.exam_bank.community_service.dto.CommentResponse;
+import com.exam_bank.community_service.dto.CommentVoteRequest;
+import com.exam_bank.community_service.entity.Comment;
+import com.exam_bank.community_service.entity.CommentTargetType;
+import com.exam_bank.community_service.entity.CommentVote;
+import com.exam_bank.community_service.entity.VoteType;
+import com.exam_bank.community_service.repository.CommentRepository;
+import com.exam_bank.community_service.repository.CommentVoteRepository;
+import com.exam_bank.community_service.security.SecurityUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+@DisplayName("CommentService Unit Tests")
+class CommentServiceTest {
+
+    @Mock
+    private CommentRepository repo;
+
+    @Mock
+    private CommentVoteRepository voteRepo;
+
+    @Mock
+    private SecurityUtils securityUtils;
+
+    @InjectMocks
+    private CommentService service;
+
+    // -------------------------------------------------------------------------
+    // Helper factories
+    // -------------------------------------------------------------------------
+
+    private Comment makeComment(Long id, Long userId, Long targetId, Long parentId, String content, boolean pinned) {
+        Comment c = new Comment();
+        c.setId(id);
+        c.setUserId(userId);
+        c.setTargetType(CommentTargetType.ONLINE_EXAM);
+        c.setTargetId(targetId);
+        c.setContent(content);
+        c.setPinned(pinned);
+        c.setParentId(parentId);
+        return c;
+    }
+
+    private CommentRequest makeRequest(Long userId, Long targetId, Long parentId, String content) {
+        CommentRequest req = new CommentRequest();
+        req.setUserId(userId);
+        req.setTargetId(targetId);
+        req.setParentId(parentId);
+        req.setContent(content);
+        return req;
+    }
+
+    private CommentVoteRequest voteReq(VoteType type) {
+        CommentVoteRequest req = new CommentVoteRequest();
+        req.setVoteType(type);
+        return req;
+    }
+
+    // ========================================================================
+    // NESTED: create
+    // ========================================================================
+
+    @Nested
+    @DisplayName("create()")
+    class CreateTests {
+
+        @Test
+        @DisplayName("happy path: creates comment successfully")
+        void createsCommentSuccessfully() {
+            CommentRequest req = makeRequest(1L, 100L, null, "Great exam!");
+
+            when(repo.save(any(Comment.class))).thenAnswer(invocation -> {
+                Comment saved = invocation.getArgument(0);
+                saved.setId(10L);
+                return saved;
+            });
+
+            Comment result = service.create(req);
+
+            assertThat(result).isNotNull();
+            assertThat(result.getId()).isEqualTo(10L);
+            assertThat(result.getUserId()).isEqualTo(1L);
+            assertThat(result.getTargetId()).isEqualTo(100L);
+            assertThat(result.getContent()).isEqualTo("Great exam!");
+            assertThat(result.getTargetType()).isEqualTo(CommentTargetType.ONLINE_EXAM);
+            assertThat(result.getParentId()).isNull();
+            verify(repo).save(any(Comment.class));
+        }
+
+        @Test
+        @DisplayName("with parent: creates reply when parent exists and level < 3")
+        void createsReplyWhenParentExistsAndLevelBelowThree() {
+            Comment parent = makeComment(5L, 1L, 100L, null, "Parent comment", false);
+
+            CommentRequest req = makeRequest(2L, 100L, 5L, "This is a reply");
+            // level 1 (parent) + 1 = level 2, so < 3 → allowed
+            when(repo.findById(5L)).thenReturn(Optional.of(parent));
+            when(repo.save(any(Comment.class))).thenAnswer(invocation -> {
+                Comment saved = invocation.getArgument(0);
+                saved.setId(20L);
+                return saved;
+            });
+
+            Comment result = service.create(req);
+
+            assertThat(result.getParentId()).isEqualTo(5L);
+            verify(repo).findById(5L);
+            verify(repo).save(any(Comment.class));
+        }
+
+        @Test
+        @DisplayName("with parent at level 3: throws RuntimeException 'Max 3 tầng'")
+        void throwsWhenParentAtLevelThree() {
+            // parent is at level 2 (has a grandparent), so a new reply would be level 3 → max
+            Comment grandparent = makeComment(3L, 1L, 100L, null, "Grandparent", false);
+            Comment parent = makeComment(5L, 2L, 100L, 3L, "Parent", false);
+
+            CommentRequest req = makeRequest(3L, 100L, 5L, "Too deep reply");
+            when(repo.findById(5L)).thenReturn(Optional.of(parent));
+            when(repo.findById(3L)).thenReturn(Optional.of(grandparent));
+
+            assertThatThrownBy(() -> service.create(req))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Max 3 tầng");
+
+            verify(repo, never()).save(any(Comment.class));
+        }
+
+        @Test
+        @DisplayName("with non-existent parent: throws NoSuchElementException")
+        void throwsWhenParentDoesNotExist() {
+            CommentRequest req = makeRequest(1L, 100L, 999L, "Reply to nothing");
+            when(repo.findById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.create(req))
+                    .isInstanceOf(NoSuchElementException.class);
+
+            verify(repo, never()).save(any(Comment.class));
+        }
+    }
+
+    // ========================================================================
+    // NESTED: getByExam
+    // ========================================================================
+
+    @Nested
+    @DisplayName("getByExam()")
+    class GetByExamTests {
+
+        private static final Long EXAM_ID = 100L;
+
+        @Test
+        @DisplayName("returns empty list when no comments")
+        void returnsEmptyListWhenNoComments() {
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of());
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("returns root comments with nested replies")
+        void returnsRootCommentsWithNestedReplies() {
+            Comment root = makeComment(1L, 10L, EXAM_ID, null, "Root comment", false);
+            Comment reply = makeComment(2L, 11L, EXAM_ID, 1L, "Reply comment", false);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(root, reply));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.UP)).thenReturn(5L);
+            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.DOWN)).thenReturn(2L);
+            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.UP)).thenReturn(1L);
+            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.DOWN)).thenReturn(0L);
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result).hasSize(1);
+            CommentResponse rootRes = result.get(0);
+            assertThat(rootRes.getId()).isEqualTo(1L);
+            assertThat(rootRes.getUpvotes()).isEqualTo(5);
+            assertThat(rootRes.getDownvotes()).isEqualTo(2);
+            assertThat(rootRes.getReplies()).hasSize(1);
+            assertThat(rootRes.getReplies().get(0).getId()).isEqualTo(2L);
+        }
+
+        @Test
+        @DisplayName("computes upvotes/downvotes correctly via voteRepo")
+        void computesUpvotesAndDownvotesCorrectly() {
+            Comment comment = makeComment(7L, 5L, EXAM_ID, null, "Voted comment", false);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(comment));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+            when(voteRepo.countByCommentIdAndVoteType(7L, VoteType.UP)).thenReturn(42L);
+            when(voteRepo.countByCommentIdAndVoteType(7L, VoteType.DOWN)).thenReturn(7L);
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result.get(0).getUpvotes()).isEqualTo(42);
+            assertThat(result.get(0).getDownvotes()).isEqualTo(7);
+        }
+
+        @Test
+        @DisplayName("sets userVote correctly when user is authenticated")
+        void setsUserVoteWhenUserAuthenticated() {
+            Comment comment = makeComment(9L, 5L, EXAM_ID, null, "User voted comment", false);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(comment));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(99L));
+            when(voteRepo.countByCommentIdAndVoteType(9L, VoteType.UP)).thenReturn(1L);
+            when(voteRepo.countByCommentIdAndVoteType(9L, VoteType.DOWN)).thenReturn(0L);
+            CommentVote userVote = new CommentVote();
+            userVote.setVoteType(VoteType.UP);
+            when(voteRepo.findByUserIdAndCommentId(99L, 9L)).thenReturn(Optional.of(userVote));
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result.get(0).getUserVote()).isEqualTo(VoteType.UP);
+        }
+
+        @Test
+        @DisplayName("handles anonymous user: no userVote set")
+        void handlesAnonymousUserNoUserVoteSet() {
+            Comment comment = makeComment(11L, 5L, EXAM_ID, null, "Anonymous comment", false);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(comment));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+            when(voteRepo.countByCommentIdAndVoteType(11L, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(11L, VoteType.DOWN)).thenReturn(0L);
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            // Default in CommentResponse is NONE
+            assertThat(result.get(0).getUserVote()).isEqualTo(VoteType.NONE);
+        }
+    }
+
+    // ========================================================================
+    // NESTED: vote
+    // ========================================================================
+
+    @Nested
+    @DisplayName("vote()")
+    class VoteTests {
+
+        private static final Long COMMENT_ID = 7L;
+        private static final Long USER_ID = 42L;
+
+        @Test
+        @DisplayName("first vote UP: creates CommentVote, returns comment with upvotes=1")
+        void firstVoteUpCreatesVoteAndReturnsCorrectCounts() {
+            Comment comment = makeComment(COMMENT_ID, 1L, 100L, null, "Test comment", false);
+            CommentVoteRequest req = voteReq(VoteType.UP);
+
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(USER_ID));
+            when(voteRepo.findByUserIdAndCommentId(USER_ID, COMMENT_ID)).thenReturn(Optional.empty());
+            when(voteRepo.save(any(CommentVote.class))).thenAnswer(inv -> {
+                CommentVote v = inv.getArgument(0);
+                v.setId(1L);
+                return v;
+            });
+            when(repo.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(1L);
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
+            when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+
+            CommentResponse result = service.vote(COMMENT_ID, req);
+
+            assertThat(result.getUpvotes()).isEqualTo(1);
+            assertThat(result.getDownvotes()).isEqualTo(0);
+            assertThat(result.getUserVote()).isEqualTo(VoteType.UP);
+            verify(voteRepo).save(any(CommentVote.class));
+        }
+
+        @Test
+        @DisplayName("first vote DOWN: creates CommentVote, returns comment with downvotes=1")
+        void firstVoteDownCreatesVoteAndReturnsCorrectCounts() {
+            Comment comment = makeComment(COMMENT_ID, 1L, 100L, null, "Test comment", false);
+            CommentVoteRequest req = voteReq(VoteType.DOWN);
+
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(USER_ID));
+            when(voteRepo.findByUserIdAndCommentId(USER_ID, COMMENT_ID)).thenReturn(Optional.empty());
+            when(voteRepo.save(any(CommentVote.class))).thenAnswer(inv -> {
+                CommentVote v = inv.getArgument(0);
+                v.setId(1L);
+                return v;
+            });
+            when(repo.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(1L);
+            when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+
+            CommentResponse result = service.vote(COMMENT_ID, req);
+
+            assertThat(result.getUpvotes()).isEqualTo(0);
+            assertThat(result.getDownvotes()).isEqualTo(1);
+            assertThat(result.getUserVote()).isEqualTo(VoteType.DOWN);
+        }
+
+        @Test
+        @DisplayName("toggle: vote same type removes vote (NONE), counts return to 0")
+        void toggleSameTypeRemovesVote() {
+            Comment comment = makeComment(COMMENT_ID, 1L, 100L, null, "Test comment", false);
+            CommentVote existingVote = new CommentVote();
+            existingVote.setId(5L);
+            existingVote.setUserId(USER_ID);
+            existingVote.setCommentId(COMMENT_ID);
+            existingVote.setVoteType(VoteType.UP);
+            CommentVoteRequest req = voteReq(VoteType.UP);
+
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(USER_ID));
+            when(voteRepo.findByUserIdAndCommentId(USER_ID, COMMENT_ID)).thenReturn(Optional.of(existingVote));
+            when(voteRepo.save(any(CommentVote.class))).thenReturn(existingVote);
+            when(repo.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
+            when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+
+            CommentResponse result = service.vote(COMMENT_ID, req);
+
+            assertThat(result.getUpvotes()).isEqualTo(0);
+            assertThat(result.getUserVote()).isEqualTo(VoteType.NONE);
+        }
+
+        @Test
+        @DisplayName("change vote: DOWN then change to UP, old deleted, new created, counts update")
+        void changeVoteDeletesOldAndCreatesNew() {
+            Comment comment = makeComment(COMMENT_ID, 1L, 100L, null, "Test comment", false);
+            CommentVote existingVote = new CommentVote();
+            existingVote.setId(5L);
+            existingVote.setUserId(USER_ID);
+            existingVote.setCommentId(COMMENT_ID);
+            existingVote.setVoteType(VoteType.DOWN);
+            CommentVoteRequest req = voteReq(VoteType.UP);
+
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(USER_ID));
+            when(voteRepo.findByUserIdAndCommentId(USER_ID, COMMENT_ID)).thenReturn(Optional.of(existingVote));
+            when(voteRepo.save(any(CommentVote.class))).thenReturn(existingVote);
+            when(repo.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(1L);
+            when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
+            when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+
+            CommentResponse result = service.vote(COMMENT_ID, req);
+
+            assertThat(result.getUpvotes()).isEqualTo(1);
+            assertThat(result.getDownvotes()).isEqualTo(0);
+            assertThat(result.getUserVote()).isEqualTo(VoteType.UP);
+            // existingVote was updated in-place (VoteType changed to UP)
+            assertThat(existingVote.getVoteType()).isEqualTo(VoteType.UP);
+        }
+
+        @Test
+        @DisplayName("unauthenticated: throws RuntimeException 'User not authenticated'")
+        void throwsWhenUserNotAuthenticated() {
+            CommentVoteRequest req = voteReq(VoteType.UP);
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.vote(COMMENT_ID, req))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("User not authenticated");
+
+            verify(voteRepo, never()).save(any(CommentVote.class));
+        }
+
+        @Test
+        @DisplayName("non-existent comment: throws NoSuchElementException")
+        void throwsWhenCommentDoesNotExist() {
+            CommentVoteRequest req = voteReq(VoteType.UP);
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(USER_ID));
+            when(voteRepo.findByUserIdAndCommentId(USER_ID, COMMENT_ID)).thenReturn(Optional.empty());
+            when(repo.findById(COMMENT_ID)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.vote(COMMENT_ID, req))
+                    .isInstanceOf(NoSuchElementException.class);
+        }
+    }
+
+    // ========================================================================
+    // NESTED: pin
+    // ========================================================================
+
+    @Nested
+    @DisplayName("pin()")
+    class PinTests {
+
+        @Test
+        @DisplayName("pin comment (pinned=true)")
+        void pinsCommentSuccessfully() {
+            Comment original = makeComment(1L, 1L, 100L, null, "Comment to pin", false);
+            Comment updated = makeComment(1L, 1L, 100L, null, "Comment to pin", true);
+
+            CommentPinRequest req = new CommentPinRequest();
+            req.setPinned(true);
+
+            when(repo.findById(1L)).thenReturn(Optional.of(original));
+            when(repo.save(any(Comment.class))).thenReturn(updated);
+            when(repo.countByParentId(1L)).thenReturn(0);
+
+            CommentResponse result = service.pin(1L, req);
+
+            assertThat(result.isPinned()).isTrue();
+            verify(repo).save(any(Comment.class));
+        }
+
+        @Test
+        @DisplayName("unpin comment (pinned=false)")
+        void unpinsCommentSuccessfully() {
+            Comment original = makeComment(2L, 1L, 100L, null, "Comment to unpin", true);
+            Comment updated = makeComment(2L, 1L, 100L, null, "Comment to unpin", false);
+
+            CommentPinRequest req = new CommentPinRequest();
+            req.setPinned(false);
+
+            when(repo.findById(2L)).thenReturn(Optional.of(original));
+            when(repo.save(any(Comment.class))).thenReturn(updated);
+            when(repo.countByParentId(2L)).thenReturn(3);
+
+            CommentResponse result = service.pin(2L, req);
+
+            assertThat(result.isPinned()).isFalse();
+            verify(repo).save(any(Comment.class));
+        }
+
+        @Test
+        @DisplayName("non-existent comment: throws NoSuchElementException")
+        void throwsWhenCommentDoesNotExist() {
+            CommentPinRequest req = new CommentPinRequest();
+            req.setPinned(true);
+            when(repo.findById(999L)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.pin(999L, req))
+                    .isInstanceOf(NoSuchElementException.class);
+
+            verify(repo, never()).save(any(Comment.class));
+        }
+    }
+
+    // ========================================================================
+    // NESTED: getLevel (private helper — tested indirectly via create)
+    // ========================================================================
+
+    @Nested
+    @DisplayName("getLevel() — tested indirectly via create()")
+    class GetLevelTests {
+
+        @Test
+        @DisplayName("level 1: comment has no parent")
+        void levelOneWhenNoParent() {
+            Comment orphan = makeComment(99L, 1L, 100L, null, "No parent", false);
+            when(repo.findById(99L)).thenReturn(Optional.of(orphan));
+
+            // Trigger via create — parentId=null means getLevel is never called
+            CommentRequest req = makeRequest(1L, 100L, null, "Top-level");
+            when(repo.save(any(Comment.class))).thenAnswer(inv -> {
+                Comment c = inv.getArgument(0);
+                c.setId(1L);
+                return c;
+            });
+
+            Comment result = service.create(req);
+            assertThat(result).isNotNull();
+            assertThat(result.getParentId()).isNull();
+            // getLevel was not invoked because no parentId was set
+        }
+
+        @Test
+        @DisplayName("level 2: comment has parent with grandparent")
+        void levelTwoWhenParentHasGrandparent() {
+            // L3 comment (grandchild): grandparent L1, parent L2 → reply would be L3 → throws
+            Comment grandparent = makeComment(1L, 1L, 100L, null, "Grandparent", false);
+            Comment parent = makeComment(2L, 2L, 100L, 1L, "Parent", false);
+
+            when(repo.findById(2L)).thenReturn(Optional.of(parent));
+            when(repo.findById(1L)).thenReturn(Optional.of(grandparent));
+
+            CommentRequest req = makeRequest(3L, 100L, 2L, "Would be level 3");
+            assertThatThrownBy(() -> service.create(req))
+                    .isInstanceOf(RuntimeException.class)
+                    .hasMessage("Max 3 tầng");
+        }
+
+        @Test
+        @DisplayName("non-existent parent chain: breaks cleanly")
+        void handlesNonExistentParentChainGracefully() {
+            // parent exists (L1), but its parent (grandparent) doesn't → getLevel returns 2, reply allowed
+            Comment parent = makeComment(5L, 1L, 100L, 999L, "Parent with broken chain", false);
+
+            when(repo.findById(5L)).thenReturn(Optional.of(parent));
+            when(repo.findById(999L)).thenReturn(Optional.empty()); // grandparent gone
+            when(repo.save(any(Comment.class))).thenAnswer(inv -> {
+                Comment c = inv.getArgument(0);
+                c.setId(10L);
+                return c;
+            });
+
+            CommentRequest req = makeRequest(2L, 100L, 5L, "Still allowed as level 2");
+            Comment result = service.create(req);
+            assertThat(result.getParentId()).isEqualTo(5L);
+        }
+    }
+}

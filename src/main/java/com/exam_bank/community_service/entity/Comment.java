@@ -38,6 +38,15 @@ public class Comment extends BaseEntity {
     @Column(name = "content", nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    @Column(name = "upvotes", nullable = false, columnDefinition = "int default 0")
+    private int upvotes = 0;
+
+    @Column(name = "downvotes", nullable = false, columnDefinition = "int default 0")
+    private int downvotes = 0;
+
+    @Column(name = "pinned", nullable = false, columnDefinition = "boolean default false")
+    private boolean pinned = false;
+
     @Column(name = "parent_id")
     private Long parentId;
 }
