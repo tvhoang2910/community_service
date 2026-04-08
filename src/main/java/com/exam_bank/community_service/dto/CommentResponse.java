@@ -6,11 +6,14 @@ import java.util.List;
 import com.exam_bank.community_service.entity.Comment;
 import com.exam_bank.community_service.entity.VoteType;
 
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Getter
 @Setter
+@NoArgsConstructor
 public class CommentResponse {
 
     private Long id;

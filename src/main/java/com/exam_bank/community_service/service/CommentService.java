@@ -14,6 +14,7 @@ import com.exam_bank.community_service.dto.CommentRequest;
 import com.exam_bank.community_service.dto.CommentResponse;
 import com.exam_bank.community_service.dto.CommentVoteRequest;
 import com.exam_bank.community_service.entity.Comment;
+import com.exam_bank.community_service.exception.UserNotAuthenticatedException;
 import com.exam_bank.community_service.entity.CommentTargetType;
 import com.exam_bank.community_service.entity.CommentVote;
 import com.exam_bank.community_service.entity.VoteType;
@@ -107,7 +108,8 @@ public class CommentService {
     }
 
     public CommentResponse vote(Long commentId, CommentVoteRequest req) {
-        Long userId = securityUtils.getCurrentUserId().orElseThrow(() -> new RuntimeException("User not authenticated"));
+        Long userId = securityUtils.getCurrentUserId()
+                .orElseThrow(UserNotAuthenticatedException::new);
 
         Optional<CommentVote> existingVote = voteRepo.findByUserIdAndCommentId(userId, commentId);
         CommentVote vote;
