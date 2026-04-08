@@ -10,19 +10,19 @@ import com.exam_bank.community_service.repository.CommentRepository;
 import com.exam_bank.community_service.repository.CommentVoteRepository;
 import com.exam_bank.community_service.security.SecurityUtils;
 import com.exam_bank.community_service.service.CommentService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,9 +32,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(controllers = CommentController.class)
+@SpringBootTest
+@AutoConfigureMockMvc(addFilters = false)
 @ActiveProfiles("test")
-@DisplayName("CommentController Slice Tests")
+@DisplayName("CommentController Integration Tests")
 class CommentControllerTest {
 
     @Autowired
@@ -43,16 +44,16 @@ class CommentControllerTest {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @MockBean
+    @MockitoBean
     private CommentService commentService;
 
-    @MockBean
+    @MockitoBean
     private CommentRepository commentRepository;
 
-    @MockBean
+    @MockitoBean
     private CommentVoteRepository commentVoteRepository;
 
-    @MockBean
+    @MockitoBean
     private SecurityUtils securityUtils;
 
     // -------------------------------------------------------------------------
@@ -83,19 +84,16 @@ class CommentControllerTest {
         @Test
         @DisplayName("201 Created — creates comment and returns CommentResponse")
         void createsCommentReturns201() throws Exception {
-            CommentResponse mockResponse = makeResponse(1L, "Great exam!", 0, 0, false, VoteType.NONE);
-
-            CommentRequest request = new CommentRequest();
-            request.setUserId(10L);
-            request.setTargetId(100L);
-            request.setContent("Great exam!");
-
-            // Service.create returns Comment (entity), not CommentResponse
             Comment savedEntity = new Comment();
             savedEntity.setId(1L);
             savedEntity.setContent("Great exam!");
             savedEntity.setUserId(10L);
             when(commentService.create(any(CommentRequest.class))).thenReturn(savedEntity);
+
+            CommentRequest request = new CommentRequest();
+            request.setUserId(10L);
+            request.setTargetId(100L);
+            request.setContent("Great exam!");
 
             mockMvc.perform(post("/comments")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -111,7 +109,7 @@ class CommentControllerTest {
             CommentRequest request = new CommentRequest();
             request.setUserId(10L);
             request.setTargetId(100L);
-            request.setContent("   ");  // blank/whitespace content
+            request.setContent("   ");
 
             mockMvc.perform(post("/comments")
                             .contentType(MediaType.APPLICATION_JSON)

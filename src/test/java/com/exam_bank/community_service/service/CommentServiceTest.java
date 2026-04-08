@@ -134,13 +134,16 @@ class CommentServiceTest {
         @Test
         @DisplayName("with parent at level 3: throws RuntimeException 'Max 3 tầng'")
         void throwsWhenParentAtLevelThree() {
-            // parent is at level 2 (has a grandparent), so a new reply would be level 3 → max
-            Comment grandparent = makeComment(3L, 1L, 100L, null, "Grandparent", false);
-            Comment parent = makeComment(5L, 2L, 100L, 3L, "Parent", false);
+            // Chain: great-grandparent (L1) → grandparent (L2) → parent (L3)
+            // parent is at max level 3, so a reply would be level 4 → throws
+            Comment greatGrandparent = makeComment(1L, 1L, 100L, null, "Great-grandparent", false);
+            Comment grandparent = makeComment(2L, 2L, 100L, 1L, "Grandparent", false);
+            Comment parent = makeComment(3L, 3L, 100L, 2L, "Parent", false);
 
-            CommentRequest req = makeRequest(3L, 100L, 5L, "Too deep reply");
-            when(repo.findById(5L)).thenReturn(Optional.of(parent));
-            when(repo.findById(3L)).thenReturn(Optional.of(grandparent));
+            CommentRequest req = makeRequest(4L, 100L, 3L, "Too deep reply");
+            when(repo.findById(3L)).thenReturn(Optional.of(parent));
+            when(repo.findById(2L)).thenReturn(Optional.of(grandparent));
+            when(repo.findById(1L)).thenReturn(Optional.of(greatGrandparent));
 
             assertThatThrownBy(() -> service.create(req))
                     .isInstanceOf(RuntimeException.class)
@@ -473,12 +476,8 @@ class CommentServiceTest {
     class GetLevelTests {
 
         @Test
-        @DisplayName("level 1: comment has no parent")
+        @DisplayName("level 1: comment has no parent → getLevel never called, create succeeds")
         void levelOneWhenNoParent() {
-            Comment orphan = makeComment(99L, 1L, 100L, null, "No parent", false);
-            when(repo.findById(99L)).thenReturn(Optional.of(orphan));
-
-            // Trigger via create — parentId=null means getLevel is never called
             CommentRequest req = makeRequest(1L, 100L, null, "Top-level");
             when(repo.save(any(Comment.class))).thenAnswer(inv -> {
                 Comment c = inv.getArgument(0);
@@ -489,29 +488,33 @@ class CommentServiceTest {
             Comment result = service.create(req);
             assertThat(result).isNotNull();
             assertThat(result.getParentId()).isNull();
-            // getLevel was not invoked because no parentId was set
+            // getLevel is never invoked when parentId is null
         }
 
         @Test
-        @DisplayName("level 2: comment has parent with grandparent")
+        @DisplayName("parent at level 3 (3-chain): throws RuntimeException 'Max 3 tầng'")
         void levelTwoWhenParentHasGrandparent() {
-            // L3 comment (grandchild): grandparent L1, parent L2 → reply would be L3 → throws
-            Comment grandparent = makeComment(1L, 1L, 100L, null, "Grandparent", false);
-            Comment parent = makeComment(2L, 2L, 100L, 1L, "Parent", false);
+            // Chain: great-grandparent (L1) → grandparent (L2) → parent (L3)
+            // parent is at level 3, so a reply to it would be level 4 → throws "Max 3 tầng"
+            Comment greatGrandparent = makeComment(1L, 1L, 100L, null, "Great-grandparent", false);
+            Comment grandparent = makeComment(2L, 2L, 100L, 1L, "Grandparent", false);
+            Comment parent = makeComment(3L, 3L, 100L, 2L, "Parent", false);
 
-            when(repo.findById(2L)).thenReturn(Optional.of(parent));
-            when(repo.findById(1L)).thenReturn(Optional.of(grandparent));
+            when(repo.findById(3L)).thenReturn(Optional.of(parent));
+            when(repo.findById(2L)).thenReturn(Optional.of(grandparent));
+            when(repo.findById(1L)).thenReturn(Optional.of(greatGrandparent));
 
-            CommentRequest req = makeRequest(3L, 100L, 2L, "Would be level 3");
+            CommentRequest req = makeRequest(4L, 100L, 3L, "Would be level 4");
             assertThatThrownBy(() -> service.create(req))
                     .isInstanceOf(RuntimeException.class)
                     .hasMessage("Max 3 tầng");
         }
 
         @Test
-        @DisplayName("non-existent parent chain: breaks cleanly")
+        @DisplayName("non-existent parent chain: breaks cleanly and allows reply at level 2")
         void handlesNonExistentParentChainGracefully() {
-            // parent exists (L1), but its parent (grandparent) doesn't → getLevel returns 2, reply allowed
+            // parent exists at L2 (has parentId=999 that doesn't exist)
+            // getLevel breaks at broken link → returns 2 → reply is level 3 → allowed
             Comment parent = makeComment(5L, 1L, 100L, 999L, "Parent with broken chain", false);
 
             when(repo.findById(5L)).thenReturn(Optional.of(parent));
@@ -522,7 +525,7 @@ class CommentServiceTest {
                 return c;
             });
 
-            CommentRequest req = makeRequest(2L, 100L, 5L, "Still allowed as level 2");
+            CommentRequest req = makeRequest(2L, 100L, 5L, "Still allowed as level 3");
             Comment result = service.create(req);
             assertThat(result.getParentId()).isEqualTo(5L);
         }
