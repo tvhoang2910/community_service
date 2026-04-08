@@ -213,6 +213,24 @@ class CommentServiceTest {
         }
 
         @Test
+        @DisplayName("handles orphan reply when parent is missing: treats orphan as root")
+        void handlesOrphanReplyAsRootWhenParentMissing() {
+            Comment orphanReply = makeComment(77L, 11L, EXAM_ID, 999L, "Orphan reply", false);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(orphanReply));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+            when(voteRepo.countByCommentIdAndVoteType(77L, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(77L, VoteType.DOWN)).thenReturn(0L);
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).getId()).isEqualTo(77L);
+            assertThat(result.get(0).getReplies()).isEmpty();
+        }
+
+        @Test
         @DisplayName("computes upvotes/downvotes correctly via voteRepo")
         void computesUpvotesAndDownvotesCorrectly() {
             Comment comment = makeComment(7L, 5L, EXAM_ID, null, "Voted comment", false);

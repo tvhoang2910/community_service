@@ -10,7 +10,7 @@ import com.exam_bank.community_service.repository.CommentRepository;
 import com.exam_bank.community_service.repository.CommentVoteRepository;
 import com.exam_bank.community_service.security.SecurityUtils;
 import com.exam_bank.community_service.service.CommentService;
-import tools.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,8 +41,7 @@ class CommentControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @MockitoBean
     private CommentService commentService;
@@ -61,7 +60,7 @@ class CommentControllerTest {
     // -------------------------------------------------------------------------
 
     private CommentResponse makeResponse(Long id, String content, int upvotes, int downvotes,
-                                          boolean pinned, VoteType userVote) {
+            boolean pinned, VoteType userVote) {
         CommentResponse r = new CommentResponse();
         r.setId(id);
         r.setContent(content);
@@ -96,8 +95,8 @@ class CommentControllerTest {
             request.setContent("Great exam!");
 
             mockMvc.perform(post("/comments")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.id").value(1))
                     .andExpect(jsonPath("$.content").value("Great exam!"));
@@ -112,8 +111,8 @@ class CommentControllerTest {
             request.setContent("   ");
 
             mockMvc.perform(post("/comments")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
         }
 
@@ -126,8 +125,8 @@ class CommentControllerTest {
             request.setContent("Some content");
 
             mockMvc.perform(post("/comments")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -192,8 +191,8 @@ class CommentControllerTest {
             when(commentService.vote(eq(5L), any(CommentVoteRequest.class))).thenReturn(mockResponse);
 
             mockMvc.perform(post("/comments/5/vote")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(5))
                     .andExpect(jsonPath("$.upvotes").value(10))
@@ -208,8 +207,8 @@ class CommentControllerTest {
             request.setVoteType(null);
 
             mockMvc.perform(post("/comments/5/vote")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isBadRequest());
         }
     }
@@ -233,8 +232,8 @@ class CommentControllerTest {
             when(commentService.pin(eq(3L), any(CommentPinRequest.class))).thenReturn(pinned);
 
             mockMvc.perform(post("/comments/3/pin")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(3))
                     .andExpect(jsonPath("$.pinned").value(true));
@@ -251,8 +250,8 @@ class CommentControllerTest {
             when(commentService.pin(eq(4L), any(CommentPinRequest.class))).thenReturn(unpinned);
 
             mockMvc.perform(post("/comments/4/pin")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(request)))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(4))
                     .andExpect(jsonPath("$.pinned").value(false));

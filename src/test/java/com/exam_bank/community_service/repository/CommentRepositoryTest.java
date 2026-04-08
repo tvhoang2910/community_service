@@ -38,7 +38,7 @@ class CommentRepositoryTest {
     // -------------------------------------------------------------------------
 
     private Comment saveComment(Long userId, CommentTargetType targetType, Long targetId,
-                                 Long parentId, String content, boolean pinned) {
+            Long parentId, String content, boolean pinned) {
         Comment c = new Comment();
         c.setUserId(userId);
         c.setTargetType(targetType);
@@ -132,7 +132,8 @@ class CommentRepositoryTest {
             Comment parent = saveComment(1L, CommentTargetType.ONLINE_EXAM, 100L, null, "Parent", false);
             Comment reply = saveComment(2L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply", false);
             // Grandchild — parentId points to reply, not to original parent
-            Comment grandchild = saveComment(3L, CommentTargetType.ONLINE_EXAM, 100L, reply.getId(), "Grandchild", false);
+            Comment grandchild = saveComment(3L, CommentTargetType.ONLINE_EXAM, 100L, reply.getId(), "Grandchild",
+                    false);
 
             assertThat(commentRepository.countByParentId(parent.getId())).isEqualTo(1);
             assertThat(commentRepository.countByParentId(reply.getId())).isEqualTo(1);

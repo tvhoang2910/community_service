@@ -63,7 +63,8 @@ public class CommentService {
 
         while (c.getParentId() != null) {
             c = repo.findById(c.getParentId()).orElse(null);
-            if (c == null) break;
+            if (c == null)
+                break;
             level++;
         }
 
@@ -72,8 +73,7 @@ public class CommentService {
 
     public List<CommentResponse> getByExam(Long examId) {
 
-        List<Comment> list =
-                repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, examId);
+        List<Comment> list = repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, examId);
 
         Map<Long, CommentResponse> map = new HashMap<>();
         List<CommentResponse> roots = new ArrayList<>();
@@ -99,7 +99,13 @@ public class CommentService {
             if (c.getParentId() == null) {
                 roots.add(res);
             } else {
-                map.get(c.getParentId()).getReplies().add(res);
+                CommentResponse parent = map.get(c.getParentId());
+                if (parent == null) {
+                    // Guard against inconsistent data where parent comment was deleted.
+                    roots.add(res);
+                } else {
+                    parent.getReplies().add(res);
+                }
             }
         }
 
