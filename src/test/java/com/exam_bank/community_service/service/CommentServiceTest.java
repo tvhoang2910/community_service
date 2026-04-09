@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -44,6 +45,9 @@ class CommentServiceTest {
 
     @Mock
     private SecurityUtils securityUtils;
+
+    @Mock
+    private AuthUserLookupClient authUserLookupClient;
 
     @InjectMocks
     private CommentService service;
@@ -127,15 +131,16 @@ class CommentServiceTest {
             Comment result = service.create(req);
 
             assertThat(result.getParentId()).isEqualTo(5L);
+            assertThat(result.getReplyToUserId()).isEqualTo(1L);
             verify(repo).findById(5L);
             verify(repo).save(any(Comment.class));
         }
 
         @Test
-        @DisplayName("with parent at level 3: throws RuntimeException 'Max 3 tầng'")
-        void throwsWhenParentAtLevelThree() {
+        @DisplayName("with parent at level 3: clamps to level 3 thread (parent becomes level 2 ancestor)")
+        void clampsParentWhenRequestedReplyWouldExceedLevelThree() {
             // Chain: great-grandparent (L1) → grandparent (L2) → parent (L3)
-            // parent is at max level 3, so a reply would be level 4 → throws
+            // Reply to L3 should still be created, but attached to L2 to keep max depth 3.
             Comment greatGrandparent = makeComment(1L, 1L, 100L, null, "Great-grandparent", false);
             Comment grandparent = makeComment(2L, 2L, 100L, 1L, "Grandparent", false);
             Comment parent = makeComment(3L, 3L, 100L, 2L, "Parent", false);
@@ -144,12 +149,18 @@ class CommentServiceTest {
             when(repo.findById(3L)).thenReturn(Optional.of(parent));
             when(repo.findById(2L)).thenReturn(Optional.of(grandparent));
             when(repo.findById(1L)).thenReturn(Optional.of(greatGrandparent));
+            when(repo.save(any(Comment.class))).thenAnswer(invocation -> {
+                Comment saved = invocation.getArgument(0);
+                saved.setId(30L);
+                return saved;
+            });
 
-            assertThatThrownBy(() -> service.create(req))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessage("Max 3 tầng");
+            Comment result = service.create(req);
 
-            verify(repo, never()).save(any(Comment.class));
+            assertThat(result.getId()).isEqualTo(30L);
+            assertThat(result.getParentId()).isEqualTo(2L);
+            assertThat(result.getReplyToUserId()).isEqualTo(3L);
+            verify(repo).save(any(Comment.class));
         }
 
         @Test
@@ -192,6 +203,7 @@ class CommentServiceTest {
         void returnsRootCommentsWithNestedReplies() {
             Comment root = makeComment(1L, 10L, EXAM_ID, null, "Root comment", false);
             Comment reply = makeComment(2L, 11L, EXAM_ID, 1L, "Reply comment", false);
+            reply.setReplyToUserId(10L);
 
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(root, reply));
@@ -200,16 +212,21 @@ class CommentServiceTest {
             when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.DOWN)).thenReturn(2L);
             when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.UP)).thenReturn(1L);
             when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.DOWN)).thenReturn(0L);
+            when(authUserLookupClient.findDisplayNamesByUserIds(any()))
+                    .thenReturn(Map.of(10L, "Teacher One", 11L, "Student Two"));
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
             assertThat(result).hasSize(1);
             CommentResponse rootRes = result.get(0);
             assertThat(rootRes.getId()).isEqualTo(1L);
+            assertThat(rootRes.getAuthorName()).isEqualTo("Teacher One");
             assertThat(rootRes.getUpvotes()).isEqualTo(5);
             assertThat(rootRes.getDownvotes()).isEqualTo(2);
             assertThat(rootRes.getReplies()).hasSize(1);
             assertThat(rootRes.getReplies().get(0).getId()).isEqualTo(2L);
+            assertThat(rootRes.getReplies().get(0).getAuthorName()).isEqualTo("Student Two");
+            assertThat(rootRes.getReplies().get(0).getReplyToAuthorName()).isEqualTo("Teacher One");
         }
 
         @Test
@@ -510,10 +527,10 @@ class CommentServiceTest {
         }
 
         @Test
-        @DisplayName("parent at level 3 (3-chain): throws RuntimeException 'Max 3 tầng'")
+        @DisplayName("parent at level 3 (3-chain): create succeeds and clamps to level 2 ancestor")
         void levelTwoWhenParentHasGrandparent() {
             // Chain: great-grandparent (L1) → grandparent (L2) → parent (L3)
-            // parent is at level 3, so a reply to it would be level 4 → throws "Max 3 tầng"
+            // parent is at level 3, so a reply to it is attached under level 2.
             Comment greatGrandparent = makeComment(1L, 1L, 100L, null, "Great-grandparent", false);
             Comment grandparent = makeComment(2L, 2L, 100L, 1L, "Grandparent", false);
             Comment parent = makeComment(3L, 3L, 100L, 2L, "Parent", false);
@@ -521,11 +538,18 @@ class CommentServiceTest {
             when(repo.findById(3L)).thenReturn(Optional.of(parent));
             when(repo.findById(2L)).thenReturn(Optional.of(grandparent));
             when(repo.findById(1L)).thenReturn(Optional.of(greatGrandparent));
+            when(repo.save(any(Comment.class))).thenAnswer(inv -> {
+                Comment c = inv.getArgument(0);
+                c.setId(99L);
+                return c;
+            });
 
             CommentRequest req = makeRequest(4L, 100L, 3L, "Would be level 4");
-            assertThatThrownBy(() -> service.create(req))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessage("Max 3 tầng");
+            Comment result = service.create(req);
+
+            assertThat(result.getId()).isEqualTo(99L);
+            assertThat(result.getParentId()).isEqualTo(2L);
+            assertThat(result.getReplyToUserId()).isEqualTo(3L);
         }
 
         @Test

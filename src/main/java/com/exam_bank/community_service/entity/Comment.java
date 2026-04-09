@@ -49,4 +49,7 @@ public class Comment extends BaseEntity {
 
     @Column(name = "parent_id")
     private Long parentId;
+
+    @Column(name = "reply_to_user_id")
+    private Long replyToUserId;
 }

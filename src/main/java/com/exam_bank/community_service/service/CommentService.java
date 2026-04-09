@@ -2,11 +2,13 @@ package com.exam_bank.community_service.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import com.exam_bank.community_service.dto.CommentPinRequest;
@@ -23,39 +25,52 @@ import com.exam_bank.community_service.repository.CommentVoteRepository;
 import com.exam_bank.community_service.security.SecurityUtils;
 
 @Service
+@RequiredArgsConstructor
 public class CommentService {
 
-    @Autowired
-    private CommentRepository repo;
-
-    @Autowired
-    private CommentVoteRepository voteRepo;
-
-    @Autowired
-    private SecurityUtils securityUtils;
+    private final CommentRepository repo;
+    private final CommentVoteRepository voteRepo;
+    private final SecurityUtils securityUtils;
+    private final AuthUserLookupClient authUserLookupClient;
 
     public Comment create(CommentRequest req) {
 
+        Optional<Long> authenticatedUserId = Optional.ofNullable(securityUtils.getCurrentUserId())
+                .orElse(Optional.empty());
+
         Comment c = new Comment();
-        c.setUserId(req.getUserId());
+        c.setUserId(authenticatedUserId.orElse(req.getUserId()));
         c.setTargetType(CommentTargetType.ONLINE_EXAM);
         c.setTargetId(req.getTargetId());
         c.setContent(req.getContent());
 
         if (req.getParentId() != null) {
 
-            Comment parent = repo.findById(req.getParentId()).orElseThrow();
+            Comment requestedParent = repo.findById(req.getParentId()).orElseThrow();
+            c.setReplyToUserId(requestedParent.getUserId());
 
-            int level = getLevel(parent);
-
-            if (level >= 3) {
-                throw new RuntimeException("Max 3 tầng");
-            }
-
-            c.setParentId(parent.getId());
+            Comment parentWithinDepthLimit = resolveParentWithinDepthLimit(requestedParent);
+            c.setParentId(parentWithinDepthLimit.getId());
         }
 
         return repo.save(c);
+    }
+
+    private Comment resolveParentWithinDepthLimit(Comment requestedParent) {
+        Comment cursor = requestedParent;
+        int level = getLevel(requestedParent);
+
+        while (level > 2 && cursor.getParentId() != null) {
+            Comment ancestor = repo.findById(cursor.getParentId()).orElse(null);
+            if (ancestor == null) {
+                break;
+            }
+
+            cursor = ancestor;
+            level--;
+        }
+
+        return cursor;
     }
 
     private int getLevel(Comment c) {
@@ -77,11 +92,15 @@ public class CommentService {
 
         Map<Long, CommentResponse> map = new HashMap<>();
         List<CommentResponse> roots = new ArrayList<>();
+        Map<Long, String> displayNamesByUserId = Optional
+                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(list)))
+                .orElse(Map.of());
 
         Long currentUserId = securityUtils.getCurrentUserId().orElse(null);
 
         for (Comment c : list) {
             CommentResponse res = new CommentResponse(c);
+            applyAuthorNames(res, displayNamesByUserId);
             res.setUpvotes((int) voteRepo.countByCommentIdAndVoteType(c.getId(), VoteType.UP));
             res.setDownvotes((int) voteRepo.countByCommentIdAndVoteType(c.getId(), VoteType.DOWN));
             if (currentUserId != null) {
@@ -142,6 +161,10 @@ public class CommentService {
 
         Comment comment = repo.findById(commentId).orElseThrow();
         CommentResponse response = new CommentResponse(comment);
+        Map<Long, String> displayNamesByUserId = Optional
+                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(comment)))
+                .orElse(Map.of());
+        applyAuthorNames(response, displayNamesByUserId);
         response.setUpvotes((int) voteRepo.countByCommentIdAndVoteType(commentId, VoteType.UP));
         response.setDownvotes((int) voteRepo.countByCommentIdAndVoteType(commentId, VoteType.DOWN));
         response.setUserVote(newVoteType);
@@ -154,8 +177,51 @@ public class CommentService {
         comment.setPinned(req.isPinned());
         Comment updated = repo.save(comment);
         CommentResponse response = new CommentResponse(updated);
+        Map<Long, String> displayNamesByUserId = Optional
+                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(updated)))
+                .orElse(Map.of());
+        applyAuthorNames(response, displayNamesByUserId);
         response.setReplyCount(repo.countByParentId(updated.getId()));
         return response;
+    }
+
+    private Set<Long> collectUniqueUserIds(List<Comment> comments) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        for (Comment comment : comments) {
+            appendUserId(userIds, comment.getUserId());
+            appendUserId(userIds, comment.getReplyToUserId());
+        }
+        return userIds;
+    }
+
+    private Set<Long> collectUniqueUserIds(Comment comment) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        appendUserId(userIds, comment.getUserId());
+        appendUserId(userIds, comment.getReplyToUserId());
+        return userIds;
+    }
+
+    private void appendUserId(Set<Long> userIds, Long userId) {
+        if (userId != null && userId > 0) {
+            userIds.add(userId);
+        }
+    }
+
+    private void applyAuthorNames(CommentResponse response, Map<Long, String> displayNamesByUserId) {
+        response.setAuthorName(resolveDisplayName(displayNamesByUserId, response.getUserId()));
+        response.setReplyToAuthorName(resolveDisplayName(displayNamesByUserId, response.getReplyToUserId()));
+    }
+
+    private String resolveDisplayName(Map<Long, String> displayNamesByUserId, Long userId) {
+        if (userId == null || userId <= 0) {
+            return null;
+        }
+
+        String displayName = displayNamesByUserId.get(userId);
+        if (displayName == null || displayName.isBlank()) {
+            return null;
+        }
+        return displayName;
     }
 
     private void updateReplyCounts(CommentResponse commentResponse) {
