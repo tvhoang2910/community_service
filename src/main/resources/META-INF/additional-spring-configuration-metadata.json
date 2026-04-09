@@ -3,12 +3,22 @@
     {
       "name": "auth.jwt.secret",
       "type": "java.lang.String",
-      "description": "A description for 'auth.jwt.secret'"
+      "description": "Base64 secret used by auth_service for HS256 signing."
     },
     {
       "name": "auth.jwt.issuer",
       "type": "java.lang.String",
-      "description": "A description for 'auth.jwt.issuer'"
+      "description": "Expected JWT issuer for token validation."
+    },
+    {
+      "name": "auth.service.base-url",
+      "type": "java.lang.String",
+      "description": "Base URL of auth_service used for internal user display-name lookup."
+    },
+    {
+      "name": "auth.service.internal-token",
+      "type": "java.lang.String",
+      "description": "Shared internal token sent in X-Internal-Token header for service-to-service requests."
     }
   ]
 }

@@ -66,9 +66,9 @@ class CommentRepositoryTest {
             Comment c1 = saveComment(1L, type, examId, null, "Comment for exam 100", false);
             Comment c2 = saveComment(2L, type, examId, null, "Another comment for exam 100", false);
             // Different exam
-            Comment c3 = saveComment(1L, type, 200L, null, "Comment for exam 200", false);
+            saveComment(1L, type, 200L, null, "Comment for exam 200", false);
             // Different type
-            Comment c4 = saveComment(1L, CommentTargetType.DOCUMENT, examId, null, "Comment for document", false);
+            saveComment(1L, CommentTargetType.DOCUMENT, examId, null, "Comment for document", false);
 
             List<Comment> result = commentRepository.findByTargetTypeAndTargetId(type, examId);
 
@@ -109,9 +109,9 @@ class CommentRepositoryTest {
         @DisplayName("returns n when comment has n replies")
         void returnsCorrectCountForMultipleReplies() {
             Comment parent = saveComment(1L, CommentTargetType.ONLINE_EXAM, 100L, null, "Parent", false);
-            Comment r1 = saveComment(2L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 1", false);
-            Comment r2 = saveComment(3L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 2", false);
-            Comment r3 = saveComment(4L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 3", false);
+            saveComment(2L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 1", false);
+            saveComment(3L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 2", false);
+            saveComment(4L, CommentTargetType.ONLINE_EXAM, 100L, parent.getId(), "Reply 3", false);
 
             int count = commentRepository.countByParentId(parent.getId());
 
@@ -155,10 +155,10 @@ class CommentRepositoryTest {
             CommentTargetType type = CommentTargetType.ONLINE_EXAM;
             Long examId = 300L;
 
-            Comment unpinned1 = saveComment(1L, type, examId, null, "Unpinned 1", false);
-            Comment pinned1 = saveComment(2L, type, examId, null, "Pinned 1", true);
-            Comment unpinned2 = saveComment(3L, type, examId, null, "Unpinned 2", false);
-            Comment pinned2 = saveComment(4L, type, examId, null, "Pinned 2", true);
+            saveComment(1L, type, examId, null, "Unpinned 1", false);
+            saveComment(2L, type, examId, null, "Pinned 1", true);
+            saveComment(3L, type, examId, null, "Unpinned 2", false);
+            saveComment(4L, type, examId, null, "Pinned 2", true);
 
             List<Comment> result = commentRepository.findByTargetTypeAndTargetId(type, examId);
 
