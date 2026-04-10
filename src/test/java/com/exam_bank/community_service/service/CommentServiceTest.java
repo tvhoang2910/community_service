@@ -113,6 +113,23 @@ class CommentServiceTest {
         }
 
         @Test
+        @DisplayName("authenticated user id overrides request user id")
+        void authenticatedUserIdOverridesRequestUserId() {
+            CommentRequest req = makeRequest(1L, 100L, null, "Identity-safe write");
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(77L));
+            when(repo.save(any(Comment.class))).thenAnswer(invocation -> {
+                Comment saved = invocation.getArgument(0);
+                saved.setId(88L);
+                return saved;
+            });
+
+            Comment result = service.create(req);
+
+            assertThat(result.getId()).isEqualTo(88L);
+            assertThat(result.getUserId()).isEqualTo(77L);
+        }
+
+        @Test
         @DisplayName("with parent: creates reply when parent exists and level < 3")
         void createsReplyWhenParentExistsAndLevelBelowThree() {
             Comment parent = makeComment(5L, 1L, 100L, null, "Parent comment", false);
@@ -296,6 +313,44 @@ class CommentServiceTest {
 
             // Default in CommentResponse is NONE
             assertThat(result.get(0).getUserVote()).isEqualTo(VoteType.NONE);
+        }
+
+        @Test
+        @DisplayName("computes nested reply counts and nulls unresolved author names")
+        void computesNestedReplyCountsAndNullsUnresolvedAuthorNames() {
+            Comment root = makeComment(1L, 10L, EXAM_ID, null, "Root", false);
+            Comment child = makeComment(2L, 11L, EXAM_ID, 1L, "Child", false);
+            child.setReplyToUserId(10L);
+            Comment grandChild = makeComment(3L, 12L, EXAM_ID, 2L, "Grand child", false);
+            grandChild.setReplyToUserId(11L);
+
+            when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
+                    .thenReturn(List.of(root, child, grandChild));
+            when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
+            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.DOWN)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.DOWN)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(3L, VoteType.UP)).thenReturn(0L);
+            when(voteRepo.countByCommentIdAndVoteType(3L, VoteType.DOWN)).thenReturn(0L);
+            when(authUserLookupClient.findDisplayNamesByUserIds(any()))
+                    .thenReturn(Map.of(10L, "Teacher", 11L, "   ", 12L, "Student"));
+
+            List<CommentResponse> result = service.getByExam(EXAM_ID);
+
+            assertThat(result).hasSize(1);
+            CommentResponse rootResponse = result.get(0);
+            CommentResponse childResponse = rootResponse.getReplies().get(0);
+            CommentResponse grandChildResponse = childResponse.getReplies().get(0);
+
+            assertThat(rootResponse.getReplyCount()).isEqualTo(1);
+            assertThat(childResponse.getReplyCount()).isEqualTo(1);
+            assertThat(grandChildResponse.getReplyCount()).isEqualTo(0);
+
+            assertThat(childResponse.getAuthorName()).isNull();
+            assertThat(childResponse.getReplyToAuthorName()).isEqualTo("Teacher");
+            assertThat(grandChildResponse.getAuthorName()).isEqualTo("Student");
+            assertThat(grandChildResponse.getReplyToAuthorName()).isNull();
         }
     }
 
