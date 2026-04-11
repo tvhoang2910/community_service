@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=update"
 })
 @DisplayName("Community Infrastructure Integration Test")
+@SuppressWarnings("resource")
 class CommunityInfrastructureIntegrationTest {
 
     @Container
