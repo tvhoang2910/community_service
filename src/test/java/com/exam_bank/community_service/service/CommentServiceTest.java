@@ -1,5 +1,23 @@
 package com.exam_bank.community_service.service;
 
+import java.util.List;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import static org.mockito.ArgumentMatchers.any;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import com.exam_bank.community_service.dto.CommentPinRequest;
 import com.exam_bank.community_service.dto.CommentRequest;
 import com.exam_bank.community_service.dto.CommentResponse;
@@ -11,29 +29,10 @@ import com.exam_bank.community_service.entity.VoteType;
 import com.exam_bank.community_service.repository.CommentRepository;
 import com.exam_bank.community_service.repository.CommentVoteRepository;
 import com.exam_bank.community_service.security.SecurityUtils;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.Optional;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("CommentService Unit Tests")
+@SuppressWarnings("unused")
 class CommentServiceTest {
 
     @Mock
@@ -134,13 +133,15 @@ class CommentServiceTest {
         @Test
         @DisplayName("with parent at level 3: throws RuntimeException 'Max 3 tầng'")
         void throwsWhenParentAtLevelThree() {
-            // parent is at level 2 (has a grandparent), so a new reply would be level 3 → max
-            Comment grandparent = makeComment(3L, 1L, 100L, null, "Grandparent", false);
-            Comment parent = makeComment(5L, 2L, 100L, 3L, "Parent", false);
+            // parent is already level 3, so a new reply exceeds the max depth.
+            Comment greatGrandParent = makeComment(1L, 1L, 100L, null, "L1", false);
+            Comment grandParent = makeComment(2L, 2L, 100L, 1L, "L2", false);
+            Comment parent = makeComment(3L, 3L, 100L, 2L, "L3", false);
 
-            CommentRequest req = makeRequest(3L, 100L, 5L, "Too deep reply");
-            when(repo.findById(5L)).thenReturn(Optional.of(parent));
-            when(repo.findById(3L)).thenReturn(Optional.of(grandparent));
+            CommentRequest req = makeRequest(4L, 100L, 3L, "Too deep reply");
+            when(repo.findById(3L)).thenReturn(Optional.of(parent));
+            when(repo.findById(2L)).thenReturn(Optional.of(grandParent));
+            when(repo.findById(1L)).thenReturn(Optional.of(greatGrandParent));
 
             assertThatThrownBy(() -> service.create(req))
                     .isInstanceOf(RuntimeException.class)
@@ -475,9 +476,6 @@ class CommentServiceTest {
         @Test
         @DisplayName("level 1: comment has no parent")
         void levelOneWhenNoParent() {
-            Comment orphan = makeComment(99L, 1L, 100L, null, "No parent", false);
-            when(repo.findById(99L)).thenReturn(Optional.of(orphan));
-
             // Trigger via create — parentId=null means getLevel is never called
             CommentRequest req = makeRequest(1L, 100L, null, "Top-level");
             when(repo.save(any(Comment.class))).thenAnswer(inv -> {
@@ -495,17 +493,23 @@ class CommentServiceTest {
         @Test
         @DisplayName("level 2: comment has parent with grandparent")
         void levelTwoWhenParentHasGrandparent() {
-            // L3 comment (grandchild): grandparent L1, parent L2 → reply would be L3 → throws
+            // parent is level 2, so new reply is level 3 and still valid.
             Comment grandparent = makeComment(1L, 1L, 100L, null, "Grandparent", false);
             Comment parent = makeComment(2L, 2L, 100L, 1L, "Parent", false);
 
             when(repo.findById(2L)).thenReturn(Optional.of(parent));
             when(repo.findById(1L)).thenReturn(Optional.of(grandparent));
+            when(repo.save(any(Comment.class))).thenAnswer(invocation -> {
+                Comment saved = invocation.getArgument(0);
+                saved.setId(50L);
+                return saved;
+            });
 
             CommentRequest req = makeRequest(3L, 100L, 2L, "Would be level 3");
-            assertThatThrownBy(() -> service.create(req))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessage("Max 3 tầng");
+            Comment saved = service.create(req);
+
+            assertThat(saved.getId()).isEqualTo(50L);
+            assertThat(saved.getParentId()).isEqualTo(2L);
         }
 
         @Test
