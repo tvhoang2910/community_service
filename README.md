@@ -249,21 +249,22 @@ Constraint:
 
 ## 11. Auth service integration
 
-Community service goi auth_service internal endpoint:
+Community service khong con goi auth_service internal HTTP endpoint.
 
-- POST /api/v1/auth/internal/users/display-names
+Thay vao do service consume auth.events (routing key user profile sync) de cap nhat projection cache local:
 
-Header bat buoc:
+- UserProfileSyncConsumer nhan message user profile sync
+- UserProfileCacheService luu userId -> fullName/premium/role/active
+- Comment API enrich authorName/replyToAuthorName tu projection cache local
 
-- X-Internal-Token: <NOTIFICATION_INTERNAL_TOKEN>
+Neu cache chua co du lieu:
 
-Response duoc map thanh bang userId -> fullName de enrich API comment.
+- Service fallback null-safe (khong fail API comment)
+- Du lieu se duoc bo sung khi event sync tiep theo den
 
-Neu auth_service fail/time out:
+Ghi chu migration:
 
-- Service fallback map rong
-- authorName/replyToAuthorName co the null
-- API comment van tra ket qua binh thuong
+- Internal endpoint cu cua auth da duoc danh dau DEPRECATED va co sunset date.
 
 ## 12. Error format
 
