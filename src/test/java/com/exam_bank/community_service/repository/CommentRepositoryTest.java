@@ -19,7 +19,6 @@ import com.exam_bank.community_service.entity.CommentTargetType;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 @ActiveProfiles("test")
 @DisplayName("CommentRepository Integration Tests")
-@SuppressWarnings("unused")
 class CommentRepositoryTest {
 
     @Autowired
