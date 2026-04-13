@@ -2,7 +2,7 @@ package com.exam_bank.community_service.controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,14 +20,15 @@ import com.exam_bank.community_service.entity.Comment;
 import com.exam_bank.community_service.service.CommentService;
 
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/comments")
 @Validated
+@RequiredArgsConstructor
 public class CommentController {
 
-    @Autowired
-    private CommentService service;
+    private final CommentService service;
 
     @PostMapping
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
@@ -44,6 +45,7 @@ public class CommentController {
     }
 
     @PostMapping("/{id}/pin")
+    @PreAuthorize("hasAnyRole('ADMIN','CONTRIBUTOR','TEACHER')")
     public CommentResponse pin(
             @PathVariable Long id,
             @Valid @RequestBody CommentPinRequest req) {

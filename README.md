@@ -57,7 +57,7 @@ JWT_ISSUER=auth_service
 JWT_SECRET_BASE64=<same-base64-secret-as-auth-service>
 
 AUTH_SERVICE_BASE_URL=http://localhost:8080
-NOTIFICATION_INTERNAL_TOKEN=change-me-secret
+NOTIFICATION_INTERNAL_TOKEN=<set-in-env>
 
 REDIS_HOST=localhost
 REDIS_PORT=6379

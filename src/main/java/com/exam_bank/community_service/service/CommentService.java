@@ -2,9 +2,11 @@ package com.exam_bank.community_service.service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -35,6 +37,10 @@ public class CommentService {
 
     public Comment create(CommentRequest req) {
 
+        if (req.getTargetId() == null || req.getTargetId() <= 0) {
+            throw new IllegalArgumentException("targetId must be positive");
+        }
+
         Optional<Long> authenticatedUserId = Optional.ofNullable(securityUtils.getCurrentUserId())
                 .orElse(Optional.empty());
 
@@ -57,11 +63,14 @@ public class CommentService {
     }
 
     private Comment resolveParentWithinDepthLimit(Comment requestedParent) {
+        Map<Long, Comment> parentCache = new HashMap<>();
+        parentCache.put(requestedParent.getId(), requestedParent);
+
         Comment cursor = requestedParent;
-        int level = getLevel(requestedParent);
+        int level = getLevel(requestedParent, parentCache);
 
         while (level > 2 && cursor.getParentId() != null) {
-            Comment ancestor = repo.findById(cursor.getParentId()).orElse(null);
+            Comment ancestor = findParent(cursor.getParentId(), parentCache);
             if (ancestor == null) {
                 break;
             }
@@ -73,11 +82,11 @@ public class CommentService {
         return cursor;
     }
 
-    private int getLevel(Comment c) {
+    private int getLevel(Comment c, Map<Long, Comment> parentCache) {
         int level = 1;
 
         while (c.getParentId() != null) {
-            c = repo.findById(c.getParentId()).orElse(null);
+            c = findParent(c.getParentId(), parentCache);
             if (c == null)
                 break;
             level++;
@@ -86,28 +95,52 @@ public class CommentService {
         return level;
     }
 
+    private Comment findParent(Long parentId, Map<Long, Comment> parentCache) {
+        if (parentId == null) {
+            return null;
+        }
+
+        Comment cached = parentCache.get(parentId);
+        if (cached != null) {
+            return cached;
+        }
+
+        Comment loaded = repo.findById(parentId).orElse(null);
+        if (loaded != null) {
+            parentCache.put(parentId, loaded);
+        }
+        return loaded;
+    }
+
     public List<CommentResponse> getByExam(Long examId) {
 
         List<Comment> list = repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, examId);
+        List<Long> commentIds = list.stream()
+                .map(Comment::getId)
+                .filter(Objects::nonNull)
+                .toList();
+        List<CommentVote> votes = commentIds.isEmpty()
+                ? List.of()
+                : voteRepo.findByCommentIdIn(commentIds);
+        Map<Long, VoteTotals> voteTotalsByCommentId = buildVoteTotals(votes);
 
-        Map<Long, CommentResponse> map = new HashMap<>();
+        Map<Long, CommentResponse> map = new LinkedHashMap<>();
         List<CommentResponse> roots = new ArrayList<>();
         Map<Long, String> displayNamesByUserId = Optional
                 .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(list)))
                 .orElse(Map.of());
 
         Long currentUserId = securityUtils.getCurrentUserId().orElse(null);
+        Map<Long, VoteType> currentUserVotesByCommentId = buildCurrentUserVotes(votes, currentUserId);
 
         for (Comment c : list) {
             CommentResponse res = new CommentResponse(c);
             applyAuthorNames(res, displayNamesByUserId);
-            res.setUpvotes((int) voteRepo.countByCommentIdAndVoteType(c.getId(), VoteType.UP));
-            res.setDownvotes((int) voteRepo.countByCommentIdAndVoteType(c.getId(), VoteType.DOWN));
+            VoteTotals voteTotals = voteTotalsByCommentId.get(c.getId());
+            res.setUpvotes(voteTotals != null ? voteTotals.upvotes : 0);
+            res.setDownvotes(voteTotals != null ? voteTotals.downvotes : 0);
             if (currentUserId != null) {
-                Optional<CommentVote> userVote = voteRepo.findByUserIdAndCommentId(currentUserId, c.getId());
-                if (userVote.isPresent()) {
-                    res.setUserVote(userVote.get().getVoteType());
-                }
+                res.setUserVote(currentUserVotesByCommentId.getOrDefault(c.getId(), VoteType.NONE));
             }
             map.put(c.getId(), res);
         }
@@ -130,6 +163,49 @@ public class CommentService {
 
         roots.forEach(this::updateReplyCounts);
         return roots;
+    }
+
+    private Map<Long, VoteTotals> buildVoteTotals(List<CommentVote> votes) {
+        if (votes == null || votes.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, VoteTotals> totalsByCommentId = new HashMap<>();
+        for (CommentVote vote : votes) {
+            if (vote == null || vote.getCommentId() == null) {
+                continue;
+            }
+
+            VoteTotals totals = totalsByCommentId.computeIfAbsent(vote.getCommentId(), ignored -> new VoteTotals());
+            if (VoteType.UP.equals(vote.getVoteType())) {
+                totals.upvotes++;
+            } else if (VoteType.DOWN.equals(vote.getVoteType())) {
+                totals.downvotes++;
+            }
+        }
+        return totalsByCommentId;
+    }
+
+    private Map<Long, VoteType> buildCurrentUserVotes(List<CommentVote> votes, Long currentUserId) {
+        if (currentUserId == null || votes == null || votes.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<Long, VoteType> userVotesByCommentId = new HashMap<>();
+        for (CommentVote vote : votes) {
+            if (vote == null || vote.getCommentId() == null || vote.getUserId() == null) {
+                continue;
+            }
+            if (currentUserId.equals(vote.getUserId())) {
+                userVotesByCommentId.put(vote.getCommentId(), vote.getVoteType());
+            }
+        }
+        return userVotesByCommentId;
+    }
+
+    private static final class VoteTotals {
+        private int upvotes;
+        private int downvotes;
     }
 
     public CommentResponse vote(Long commentId, CommentVoteRequest req) {

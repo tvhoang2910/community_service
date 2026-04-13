@@ -11,6 +11,11 @@
       "description": "Expected JWT issuer for token validation."
     },
     {
+      "name": "app.cors.allowed-origins",
+      "type": "java.lang.String",
+      "description": "Allowed CORS origins for community_service (comma-separated)."
+    },
+    {
       "name": "auth.service.base-url",
       "type": "java.lang.String",
       "description": "Base URL of auth_service used for internal user display-name lookup."

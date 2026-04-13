@@ -1,6 +1,7 @@
 package com.exam_bank.community_service.repository;
 
 import java.util.List;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,12 +41,17 @@ class CommentRepositoryTest {
     private Comment saveComment(Long userId, CommentTargetType targetType, Long targetId,
             Long parentId, String content, boolean pinned) {
         Comment c = new Comment();
+        Instant now = Instant.now();
         c.setUserId(userId);
         c.setTargetType(targetType);
         c.setTargetId(targetId);
         c.setContent(content);
         c.setParentId(parentId);
         c.setPinned(pinned);
+        c.setCreatedAt(now);
+        c.setModifiedAt(now);
+        c.setCreatedBy("test");
+        c.setModifiedBy("test");
         return commentRepository.save(c);
     }
 

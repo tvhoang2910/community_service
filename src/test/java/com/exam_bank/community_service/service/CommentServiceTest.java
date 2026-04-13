@@ -19,6 +19,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -79,6 +80,14 @@ class CommentServiceTest {
         CommentVoteRequest req = new CommentVoteRequest();
         req.setVoteType(type);
         return req;
+    }
+
+    private CommentVote vote(Long userId, Long commentId, VoteType type) {
+        CommentVote vote = new CommentVote();
+        vote.setUserId(userId);
+        vote.setCommentId(commentId);
+        vote.setVoteType(type);
+        return vote;
     }
 
     // ========================================================================
@@ -189,6 +198,18 @@ class CommentServiceTest {
 
             verify(repo, never()).save(any(Comment.class));
         }
+
+        @Test
+        @DisplayName("throws IllegalArgumentException when targetId is not positive")
+        void throwsWhenTargetIdIsNotPositive() {
+            CommentRequest req = makeRequest(1L, 0L, null, "Invalid target");
+
+            assertThatThrownBy(() -> service.create(req))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("targetId must be positive");
+
+            verify(repo, never()).save(any(Comment.class));
+        }
     }
 
     // ========================================================================
@@ -219,14 +240,20 @@ class CommentServiceTest {
             Comment root = makeComment(1L, 10L, EXAM_ID, null, "Root comment", false);
             Comment reply = makeComment(2L, 11L, EXAM_ID, 1L, "Reply comment", false);
             reply.setReplyToUserId(10L);
+            List<CommentVote> votes = new ArrayList<>();
+            votes.add(vote(100L, 1L, VoteType.UP));
+            votes.add(vote(101L, 1L, VoteType.UP));
+            votes.add(vote(102L, 1L, VoteType.UP));
+            votes.add(vote(103L, 1L, VoteType.UP));
+            votes.add(vote(104L, 1L, VoteType.UP));
+            votes.add(vote(105L, 1L, VoteType.DOWN));
+            votes.add(vote(106L, 1L, VoteType.DOWN));
+            votes.add(vote(107L, 2L, VoteType.UP));
 
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(root, reply));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
-            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.UP)).thenReturn(5L);
-            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.DOWN)).thenReturn(2L);
-            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.UP)).thenReturn(1L);
-            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.DOWN)).thenReturn(0L);
+            when(voteRepo.findByCommentIdIn(List.of(1L, 2L))).thenReturn(votes);
             when(authUserLookupClient.findDisplayNamesByUserIds(any()))
                     .thenReturn(Map.of(10L, "Teacher One", 11L, "Student Two"));
 
@@ -252,8 +279,7 @@ class CommentServiceTest {
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(orphanReply));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
-            when(voteRepo.countByCommentIdAndVoteType(77L, VoteType.UP)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(77L, VoteType.DOWN)).thenReturn(0L);
+ when(voteRepo.findByCommentIdIn(List.of(77L))).thenReturn(List.of());
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -266,12 +292,18 @@ class CommentServiceTest {
         @DisplayName("computes upvotes/downvotes correctly via voteRepo")
         void computesUpvotesAndDownvotesCorrectly() {
             Comment comment = makeComment(7L, 5L, EXAM_ID, null, "Voted comment", false);
+            List<CommentVote> votes = new ArrayList<>();
+            for (int i = 0; i < 42; i++) {
+                votes.add(vote(1000L + i, 7L, VoteType.UP));
+            }
+            for (int i = 0; i < 7; i++) {
+                votes.add(vote(2000L + i, 7L, VoteType.DOWN));
+            }
 
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(comment));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
-            when(voteRepo.countByCommentIdAndVoteType(7L, VoteType.UP)).thenReturn(42L);
-            when(voteRepo.countByCommentIdAndVoteType(7L, VoteType.DOWN)).thenReturn(7L);
+            when(voteRepo.findByCommentIdIn(List.of(7L))).thenReturn(votes);
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -283,15 +315,14 @@ class CommentServiceTest {
         @DisplayName("sets userVote correctly when user is authenticated")
         void setsUserVoteWhenUserAuthenticated() {
             Comment comment = makeComment(9L, 5L, EXAM_ID, null, "User voted comment", false);
+            List<CommentVote> votes = List.of(
+                    vote(99L, 9L, VoteType.UP),
+                    vote(110L, 9L, VoteType.UP));
 
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(comment));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.of(99L));
-            when(voteRepo.countByCommentIdAndVoteType(9L, VoteType.UP)).thenReturn(1L);
-            when(voteRepo.countByCommentIdAndVoteType(9L, VoteType.DOWN)).thenReturn(0L);
-            CommentVote userVote = new CommentVote();
-            userVote.setVoteType(VoteType.UP);
-            when(voteRepo.findByUserIdAndCommentId(99L, 9L)).thenReturn(Optional.of(userVote));
+            when(voteRepo.findByCommentIdIn(List.of(9L))).thenReturn(votes);
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -306,8 +337,7 @@ class CommentServiceTest {
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(comment));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
-            when(voteRepo.countByCommentIdAndVoteType(11L, VoteType.UP)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(11L, VoteType.DOWN)).thenReturn(0L);
+ when(voteRepo.findByCommentIdIn(List.of(11L))).thenReturn(List.of());
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -327,12 +357,7 @@ class CommentServiceTest {
             when(repo.findByTargetTypeAndTargetId(CommentTargetType.ONLINE_EXAM, EXAM_ID))
                     .thenReturn(List.of(root, child, grandChild));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
-            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.UP)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(1L, VoteType.DOWN)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.UP)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(2L, VoteType.DOWN)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(3L, VoteType.UP)).thenReturn(0L);
-            when(voteRepo.countByCommentIdAndVoteType(3L, VoteType.DOWN)).thenReturn(0L);
+ when(voteRepo.findByCommentIdIn(List.of(1L, 2L, 3L))).thenReturn(List.of());
             when(authUserLookupClient.findDisplayNamesByUserIds(any()))
                     .thenReturn(Map.of(10L, "Teacher", 11L, "   ", 12L, "Student"));
 

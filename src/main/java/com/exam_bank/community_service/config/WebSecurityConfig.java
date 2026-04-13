@@ -1,12 +1,15 @@
 package com.exam_bank.community_service.config;
 
 import com.exam_bank.community_service.config.properties.AuthJwtProperties;
+import com.exam_bank.community_service.config.properties.CorsProperties;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.util.Base64;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -35,12 +38,16 @@ import java.util.List;
 import static org.springframework.util.StringUtils.hasText;
 
 @Configuration
+@EnableMethodSecurity
+@EnableConfigurationProperties({ AuthJwtProperties.class, CorsProperties.class })
 public class WebSecurityConfig {
 
     private final AuthJwtProperties authJwtProperties;
+    private final CorsProperties corsProperties;
 
-    public WebSecurityConfig(AuthJwtProperties authJwtProperties) {
+    public WebSecurityConfig(AuthJwtProperties authJwtProperties, CorsProperties corsProperties) {
         this.authJwtProperties = authJwtProperties;
+        this.corsProperties = corsProperties;
     }
 
     @Bean
@@ -62,11 +69,14 @@ public class WebSecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Requested-With"));
-        configuration.setExposedHeaders(List.of("Authorization"));
-        configuration.setAllowCredentials(true);
+        configuration.setAllowedOriginPatterns(List.of(corsProperties.getAllowedOrigins().split(","))
+                .stream()
+                .map(String::trim)
+                .toList());
+        configuration.setAllowedMethods(corsProperties.getAllowedMethods());
+        configuration.setAllowedHeaders(corsProperties.getAllowedHeaders());
+        configuration.setExposedHeaders(corsProperties.getExposedHeaders());
+        configuration.setAllowCredentials(corsProperties.isAllowCredentials());
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
