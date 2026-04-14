@@ -14,14 +14,14 @@ import java.util.List;
 @ConfigurationProperties(prefix = "app.cors")
 public class CorsProperties {
 
-    @NotBlank
-    private String allowedOrigins = "http://localhost:5173";
+ @NotBlank
+ private String allowedOrigins;
 
-    private List<String> allowedMethods = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
+ private List<String> allowedMethods = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
 
-    private List<String> allowedHeaders = List.of("Authorization", "Content-Type", "X-Requested-With");
+ private List<String> allowedHeaders = List.of("Authorization", "Content-Type", "X-Requested-With");
 
-    private List<String> exposedHeaders = List.of("Authorization");
+ private List<String> exposedHeaders = List.of("Authorization");
 
-    private boolean allowCredentials = true;
+ private boolean allowCredentials = true;
 }
