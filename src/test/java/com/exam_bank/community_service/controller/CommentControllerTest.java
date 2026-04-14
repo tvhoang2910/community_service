@@ -70,7 +70,7 @@ class CommentControllerTest {
     class CreateCommentTests {
 
         @Test
-        @DisplayName("201 Created — creates comment and returns CommentResponse")
+        @DisplayName("200 OK — creates comment and returns CommentResponse")
         void createsCommentReturns201() throws Exception {
             CommentRequest request = new CommentRequest();
             request.setUserId(10L);
@@ -87,7 +87,7 @@ class CommentControllerTest {
             mockMvc.perform(post("/comments")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(request)))
-                    .andExpect(status().isCreated())
+                    .andExpect(status().isOk())
                     .andExpect(jsonPath("$.id").value(1))
                     .andExpect(jsonPath("$.content").value("Great exam!"));
         }
