@@ -4,6 +4,7 @@ public class UserProfileSyncMessage {
 
     private Long userId;
     private String fullName;
+    private String avatarUrl;
     private Boolean premium;
     private String role;
     private Boolean active;
@@ -26,6 +27,14 @@ public class UserProfileSyncMessage {
 
     public Boolean getPremium() {
         return premium;
+    }
+
+    public String getAvatarUrl() {
+        return avatarUrl;
+    }
+
+    public void setAvatarUrl(String avatarUrl) {
+        this.avatarUrl = avatarUrl;
     }
 
     public void setPremium(Boolean premium) {

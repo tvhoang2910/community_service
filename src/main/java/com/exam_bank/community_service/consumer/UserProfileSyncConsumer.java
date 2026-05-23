@@ -24,6 +24,7 @@ public class UserProfileSyncConsumer {
         userProfileCacheService.upsert(
                 message.getUserId(),
                 message.getFullName(),
+                message.getAvatarUrl(),
                 message.getPremium(),
                 message.getRole(),
                 message.getActive());

@@ -19,9 +19,11 @@ public class CommentResponse {
     private Long id;
     private Long userId;
     private String authorName;
+    private String authorAvatarUrl;
     private Long parentId;
     private Long replyToUserId;
     private String replyToAuthorName;
+    private String replyToAuthorAvatarUrl;
     private String content;
     private Instant createdAt;
     private int upvotes;

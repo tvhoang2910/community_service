@@ -254,8 +254,10 @@ class CommentServiceTest {
                     .thenReturn(List.of(root, reply));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
             when(voteRepo.findByCommentIdIn(List.of(1L, 2L))).thenReturn(votes);
-            when(authUserLookupClient.findDisplayNamesByUserIds(any()))
-                    .thenReturn(Map.of(10L, "Teacher One", 11L, "Student Two"));
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(
+                            10L, new ResolvedUserProfile("Teacher One", "/api/v1/auth/users/10/avatar"),
+                            11L, new ResolvedUserProfile("Student Two", null)));
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -263,12 +265,14 @@ class CommentServiceTest {
             CommentResponse rootRes = result.get(0);
             assertThat(rootRes.getId()).isEqualTo(1L);
             assertThat(rootRes.getAuthorName()).isEqualTo("Teacher One");
+            assertThat(rootRes.getAuthorAvatarUrl()).isEqualTo("/api/v1/auth/users/10/avatar");
             assertThat(rootRes.getUpvotes()).isEqualTo(5);
             assertThat(rootRes.getDownvotes()).isEqualTo(2);
             assertThat(rootRes.getReplies()).hasSize(1);
             assertThat(rootRes.getReplies().get(0).getId()).isEqualTo(2L);
             assertThat(rootRes.getReplies().get(0).getAuthorName()).isEqualTo("Student Two");
             assertThat(rootRes.getReplies().get(0).getReplyToAuthorName()).isEqualTo("Teacher One");
+            assertThat(rootRes.getReplies().get(0).getReplyToAuthorAvatarUrl()).isEqualTo("/api/v1/auth/users/10/avatar");
         }
 
         @Test
@@ -358,8 +362,11 @@ class CommentServiceTest {
                     .thenReturn(List.of(root, child, grandChild));
             when(securityUtils.getCurrentUserId()).thenReturn(Optional.empty());
  when(voteRepo.findByCommentIdIn(List.of(1L, 2L, 3L))).thenReturn(List.of());
-            when(authUserLookupClient.findDisplayNamesByUserIds(any()))
-                    .thenReturn(Map.of(10L, "Teacher", 11L, "   ", 12L, "Student"));
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(
+                            10L, new ResolvedUserProfile("Teacher", null),
+                            11L, new ResolvedUserProfile("   ", null),
+                            12L, new ResolvedUserProfile("Student", "/api/v1/auth/users/12/avatar")));
 
             List<CommentResponse> result = service.getByExam(EXAM_ID);
 
@@ -375,6 +382,7 @@ class CommentServiceTest {
             assertThat(childResponse.getAuthorName()).isNull();
             assertThat(childResponse.getReplyToAuthorName()).isEqualTo("Teacher");
             assertThat(grandChildResponse.getAuthorName()).isEqualTo("Student");
+            assertThat(grandChildResponse.getAuthorAvatarUrl()).isEqualTo("/api/v1/auth/users/12/avatar");
             assertThat(grandChildResponse.getReplyToAuthorName()).isNull();
         }
     }
@@ -407,6 +415,8 @@ class CommentServiceTest {
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(1L);
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
             when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.vote(COMMENT_ID, req);
 
@@ -433,6 +443,8 @@ class CommentServiceTest {
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(0L);
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(1L);
             when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.vote(COMMENT_ID, req);
 
@@ -459,6 +471,8 @@ class CommentServiceTest {
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(0L);
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
             when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.vote(COMMENT_ID, req);
 
@@ -484,6 +498,8 @@ class CommentServiceTest {
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.UP)).thenReturn(1L);
             when(voteRepo.countByCommentIdAndVoteType(COMMENT_ID, VoteType.DOWN)).thenReturn(0L);
             when(repo.countByParentId(COMMENT_ID)).thenReturn(0);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.vote(COMMENT_ID, req);
 
@@ -540,6 +556,8 @@ class CommentServiceTest {
             when(repo.findById(1L)).thenReturn(Optional.of(original));
             when(repo.save(any(Comment.class))).thenReturn(updated);
             when(repo.countByParentId(1L)).thenReturn(0);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.pin(1L, req);
 
@@ -559,6 +577,8 @@ class CommentServiceTest {
             when(repo.findById(2L)).thenReturn(Optional.of(original));
             when(repo.save(any(Comment.class))).thenReturn(updated);
             when(repo.countByParentId(2L)).thenReturn(3);
+            when(authUserLookupClient.findProfilesByUserIds(any()))
+                    .thenReturn(Map.of(1L, new ResolvedUserProfile("Teacher One", null)));
 
             CommentResponse result = service.pin(2L, req);
 
@@ -649,5 +669,20 @@ class CommentServiceTest {
             Comment result = service.create(req);
             assertThat(result.getParentId()).isEqualTo(5L);
         }
+    }
+
+    @Test
+    @DisplayName("toResponse enriches author metadata for created comment")
+    void toResponseEnrichesAuthorMetadata() {
+        Comment comment = makeComment(77L, 5L, 100L, null, "Fresh comment", false);
+        when(repo.countByParentId(77L)).thenReturn(0);
+        when(authUserLookupClient.findProfilesByUserIds(any()))
+                .thenReturn(Map.of(5L, new ResolvedUserProfile("Fresh Author", "/api/v1/auth/users/5/avatar")));
+
+        CommentResponse response = service.toResponse(comment);
+
+        assertThat(response.getAuthorName()).isEqualTo("Fresh Author");
+        assertThat(response.getAuthorAvatarUrl()).isEqualTo("/api/v1/auth/users/5/avatar");
+        assertThat(response.getReplyCount()).isZero();
     }
 }

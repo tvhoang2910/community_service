@@ -34,7 +34,7 @@ public class CommentController {
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     public CommentResponse create(@Valid @RequestBody CommentRequest req) {
         Comment created = service.create(req);
-        return new CommentResponse(created);
+        return service.toResponse(created);
     }
 
     @PostMapping("/{id}/vote")

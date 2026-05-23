@@ -12,6 +12,7 @@ import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import static org.springframework.util.StringUtils.hasText;
 
 import com.exam_bank.community_service.dto.CommentPinRequest;
 import com.exam_bank.community_service.dto.CommentRequest;
@@ -126,8 +127,8 @@ public class CommentService {
 
         Map<Long, CommentResponse> map = new LinkedHashMap<>();
         List<CommentResponse> roots = new ArrayList<>();
-        Map<Long, String> displayNamesByUserId = Optional
-                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(list)))
+        Map<Long, ResolvedUserProfile> profilesByUserId = Optional
+                .ofNullable(authUserLookupClient.findProfilesByUserIds(collectUniqueUserIds(list)))
                 .orElse(Map.of());
 
         Long currentUserId = securityUtils.getCurrentUserId().orElse(null);
@@ -135,7 +136,7 @@ public class CommentService {
 
         for (Comment c : list) {
             CommentResponse res = new CommentResponse(c);
-            applyAuthorNames(res, displayNamesByUserId);
+            applyAuthorProfiles(res, profilesByUserId);
             VoteTotals voteTotals = voteTotalsByCommentId.get(c.getId());
             res.setUpvotes(voteTotals != null ? voteTotals.upvotes : 0);
             res.setDownvotes(voteTotals != null ? voteTotals.downvotes : 0);
@@ -237,10 +238,10 @@ public class CommentService {
 
         Comment comment = repo.findById(commentId).orElseThrow();
         CommentResponse response = new CommentResponse(comment);
-        Map<Long, String> displayNamesByUserId = Optional
-                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(comment)))
+        Map<Long, ResolvedUserProfile> profilesByUserId = Optional
+                .ofNullable(authUserLookupClient.findProfilesByUserIds(collectUniqueUserIds(comment)))
                 .orElse(Map.of());
-        applyAuthorNames(response, displayNamesByUserId);
+        applyAuthorProfiles(response, profilesByUserId);
         response.setUpvotes((int) voteRepo.countByCommentIdAndVoteType(commentId, VoteType.UP));
         response.setDownvotes((int) voteRepo.countByCommentIdAndVoteType(commentId, VoteType.DOWN));
         response.setUserVote(newVoteType);
@@ -253,11 +254,21 @@ public class CommentService {
         comment.setPinned(req.isPinned());
         Comment updated = repo.save(comment);
         CommentResponse response = new CommentResponse(updated);
-        Map<Long, String> displayNamesByUserId = Optional
-                .ofNullable(authUserLookupClient.findDisplayNamesByUserIds(collectUniqueUserIds(updated)))
+        Map<Long, ResolvedUserProfile> profilesByUserId = Optional
+                .ofNullable(authUserLookupClient.findProfilesByUserIds(collectUniqueUserIds(updated)))
                 .orElse(Map.of());
-        applyAuthorNames(response, displayNamesByUserId);
+        applyAuthorProfiles(response, profilesByUserId);
         response.setReplyCount(repo.countByParentId(updated.getId()));
+        return response;
+    }
+
+    public CommentResponse toResponse(Comment comment) {
+        CommentResponse response = new CommentResponse(comment);
+        Map<Long, ResolvedUserProfile> profilesByUserId = Optional
+                .ofNullable(authUserLookupClient.findProfilesByUserIds(collectUniqueUserIds(comment)))
+                .orElse(Map.of());
+        applyAuthorProfiles(response, profilesByUserId);
+        response.setReplyCount(comment.getId() != null ? repo.countByParentId(comment.getId()) : 0);
         return response;
     }
 
@@ -283,21 +294,25 @@ public class CommentService {
         }
     }
 
-    private void applyAuthorNames(CommentResponse response, Map<Long, String> displayNamesByUserId) {
-        response.setAuthorName(resolveDisplayName(displayNamesByUserId, response.getUserId()));
-        response.setReplyToAuthorName(resolveDisplayName(displayNamesByUserId, response.getReplyToUserId()));
+    private void applyAuthorProfiles(CommentResponse response, Map<Long, ResolvedUserProfile> profilesByUserId) {
+        ResolvedUserProfile authorProfile = resolveProfile(profilesByUserId, response.getUserId());
+        response.setAuthorName(authorProfile != null ? normalizeProfileValue(authorProfile.fullName()) : null);
+        response.setAuthorAvatarUrl(authorProfile != null ? normalizeProfileValue(authorProfile.avatarUrl()) : null);
+
+        ResolvedUserProfile replyToProfile = resolveProfile(profilesByUserId, response.getReplyToUserId());
+        response.setReplyToAuthorName(replyToProfile != null ? normalizeProfileValue(replyToProfile.fullName()) : null);
+        response.setReplyToAuthorAvatarUrl(replyToProfile != null ? normalizeProfileValue(replyToProfile.avatarUrl()) : null);
     }
 
-    private String resolveDisplayName(Map<Long, String> displayNamesByUserId, Long userId) {
+    private ResolvedUserProfile resolveProfile(Map<Long, ResolvedUserProfile> profilesByUserId, Long userId) {
         if (userId == null || userId <= 0) {
             return null;
         }
+        return profilesByUserId.get(userId);
+    }
 
-        String displayName = displayNamesByUserId.get(userId);
-        if (displayName == null || displayName.isBlank()) {
-            return null;
-        }
-        return displayName;
+    private String normalizeProfileValue(String value) {
+        return hasText(value) ? value.trim().replaceAll("\\s+", " ") : null;
     }
 
     private void updateReplyCounts(CommentResponse commentResponse) {

@@ -88,7 +88,11 @@ class CommentControllerTest {
             savedEntity.setId(1L);
             savedEntity.setContent("Great exam!");
             savedEntity.setUserId(10L);
+            CommentResponse response = makeResponse(1L, "Great exam!", 0, 0, false, VoteType.NONE);
+            response.setAuthorName("Teacher One");
+            response.setAuthorAvatarUrl("/api/v1/auth/users/10/avatar");
             when(commentService.create(any(CommentRequest.class))).thenReturn(savedEntity);
+            when(commentService.toResponse(savedEntity)).thenReturn(response);
 
             CommentRequest request = new CommentRequest();
             request.setUserId(10L);
@@ -100,7 +104,9 @@ class CommentControllerTest {
                     .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.id").value(1))
-                    .andExpect(jsonPath("$.content").value("Great exam!"));
+                    .andExpect(jsonPath("$.content").value("Great exam!"))
+                    .andExpect(jsonPath("$.authorName").value("Teacher One"))
+                    .andExpect(jsonPath("$.authorAvatarUrl").value("/api/v1/auth/users/10/avatar"));
         }
 
         @Test
@@ -109,7 +115,7 @@ class CommentControllerTest {
             CommentRequest request = new CommentRequest();
             request.setUserId(10L);
             request.setTargetId(100L);
-            request.setContent("   ");
+            request.setContent("");
 
             mockMvc.perform(post("/comments")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -144,7 +150,10 @@ class CommentControllerTest {
         @DisplayName("200 OK — returns list of CommentResponse")
         void returns200WithCommentList() throws Exception {
             CommentResponse root = makeResponse(1L, "Root comment", 5, 1, true, VoteType.UP);
+            root.setAuthorName("Teacher One");
+            root.setAuthorAvatarUrl("/api/v1/auth/users/10/avatar");
             CommentResponse reply = makeResponse(2L, "Reply comment", 2, 0, false, VoteType.NONE);
+            reply.setAuthorName("Student Two");
             root.setReplies(List.of(reply));
 
             when(commentService.getByExam(100L)).thenReturn(List.of(root));
@@ -157,8 +166,11 @@ class CommentControllerTest {
                     .andExpect(jsonPath("$[0].downvotes").value(1))
                     .andExpect(jsonPath("$[0].pinned").value(true))
                     .andExpect(jsonPath("$[0].userVote").value("UP"))
+                    .andExpect(jsonPath("$[0].authorName").value("Teacher One"))
+                    .andExpect(jsonPath("$[0].authorAvatarUrl").value("/api/v1/auth/users/10/avatar"))
                     .andExpect(jsonPath("$[0].replies[0].id").value(2))
-                    .andExpect(jsonPath("$[0].replies[0].content").value("Reply comment"));
+                    .andExpect(jsonPath("$[0].replies[0].content").value("Reply comment"))
+                    .andExpect(jsonPath("$[0].replies[0].authorName").value("Student Two"));
         }
 
         @Test

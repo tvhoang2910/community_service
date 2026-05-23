@@ -13,16 +13,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -128,8 +125,11 @@ class CommentControllerIntegrationTest {
         saved.setContent("Great exam!");
         saved.setTargetId(100L);
         saved.setCreatedAt(Instant.now());
+        CommentResponse response = new CommentResponse(saved);
+        response.setAuthorName("Nguyen Van A");
 
         when(commentService.create(any(CommentRequest.class))).thenReturn(saved);
+        when(commentService.toResponse(saved)).thenReturn(response);
 
         CommentRequest req = buildCommentRequest(42L, 100L, null, "Great exam!");
 
@@ -143,7 +143,8 @@ class CommentControllerIntegrationTest {
                 .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(10))
-                .andExpect(jsonPath("$.content").value("Great exam!"));
+                .andExpect(jsonPath("$.content").value("Great exam!"))
+                .andExpect(jsonPath("$.authorName").value("Nguyen Van A"));
     }
 
     @Test
@@ -193,6 +194,23 @@ class CommentControllerIntegrationTest {
     }
 
     @Test
+    void createComment_whenTargetIdNull_returns400() throws Exception {
+        CommentRequest req = buildCommentRequest(42L, null, null, "Hello");
+
+        mockMvc.perform(post("/comments")
+                .with(jwt().jwt(b -> b
+                        .issuer("auth_service")
+                        .subject("user-42")
+                        .claim("role", "USER")
+                        .claim("userId", 42L)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest());
+
+        verify(commentService, never()).create(any());
+    }
+
+    @Test
     void createReply_whenParentIdProvided_returns201WithParentId() throws Exception {
         Comment saved = new Comment();
         saved.setId(20L);
@@ -201,8 +219,11 @@ class CommentControllerIntegrationTest {
         saved.setTargetId(100L);
         saved.setParentId(10L);
         saved.setCreatedAt(Instant.now());
+        CommentResponse response = new CommentResponse(saved);
+        response.setAuthorName("Nguyen Van A");
 
         when(commentService.create(any(CommentRequest.class))).thenReturn(saved);
+        when(commentService.toResponse(saved)).thenReturn(response);
 
         CommentRequest req = buildCommentRequest(42L, 100L, 10L, "This is a reply");
 
@@ -280,7 +301,8 @@ class CommentControllerIntegrationTest {
                         .subject("user-1")
                         .claim("role", "ADMIN")
                         .claim("userId", 1L))
-                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN")))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                                "ROLE_ADMIN")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"pinned\":true}"))
                 .andExpect(status().isOk())
@@ -289,15 +311,18 @@ class CommentControllerIntegrationTest {
 
     @Test
     void pin_whenRegularUser_returns400AccessDenied() throws Exception {
-        // The GlobalExceptionHandler maps AccessDeniedException (a RuntimeException) to 400.
-        // The response body contains "Access Denied" confirming the authorization failure.
+        // The GlobalExceptionHandler maps AccessDeniedException (a RuntimeException) to
+        // 400.
+        // The response body contains "Access Denied" confirming the authorization
+        // failure.
         mockMvc.perform(post("/comments/3/pin")
                 .with(jwt().jwt(b -> b
                         .issuer("auth_service")
                         .subject("user-42")
                         .claim("role", "USER")
                         .claim("userId", 42L))
-                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")))
+                        .authorities(new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                                "ROLE_USER")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"pinned\":true}"))
                 .andExpect(status().isBadRequest())
